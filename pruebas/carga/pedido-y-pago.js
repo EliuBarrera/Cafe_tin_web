@@ -65,14 +65,20 @@ export function setup() {
 		}
 		tokens.push(r.json('token'));
 	}
-	return { tokens };
+	// Un pedido es de un solo cafetín (V11): CAFETERIA=<id> o el primero activo.
+	const cafeterias = http.get(`${BASE}/api/cafeterias`, { headers: { Authorization: `Bearer ${tokens[0]}` } });
+	if (cafeterias.status !== 200 || cafeterias.json().length === 0) {
+		fail(`No hay cafeterías activas: ${cafeterias.status} ${cafeterias.body}`);
+	}
+	const cafeteria = Number(__ENV.CAFETERIA || cafeterias.json()[0].id);
+	return { tokens, cafeteria };
 }
 
 export default function (datos) {
 	const token = datos.tokens[(exec.vu.idInTest - 1) % datos.tokens.length];
 	const json = { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } };
 
-	const catalogo = http.get(`${BASE}/api/catalogo`, json);
+	const catalogo = http.get(`${BASE}/api/catalogo?cafeteria=${datos.cafeteria}`, json);
 	if (!check(catalogo, { 'catálogo 200': (r) => r.status === 200 })) {
 		inesperadas.add(1);
 		return;
@@ -87,6 +93,7 @@ export default function (datos) {
 
 	const inicio = Date.now();
 	const pedido = http.post(`${BASE}/api/pedidos`, JSON.stringify({
+		idCafeteria: datos.cafeteria,
 		horaRecojo: '12:30',
 		items: [{ idProducto: producto.idProducto, cantidad: 1 }],
 	}), json);

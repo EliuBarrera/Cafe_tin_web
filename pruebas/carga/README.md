@@ -32,7 +32,8 @@ Render, Vercel o Neon.
      run /carga/pedido-y-pago.js
    ```
 
-   Variables opcionales: `-e BASE_URL=http://localhost:8080` y `-e ESTUDIANTES=40`.
+   Variables opcionales: `-e BASE_URL=http://localhost:8080`, `-e ESTUDIANTES=40` y `-e CAFETERIA=<id>`
+   (el cafetín donde se piden los pedidos; por defecto, el primero activo).
 
 3. k6 termina con código distinto de 0 si algún umbral falla.
 

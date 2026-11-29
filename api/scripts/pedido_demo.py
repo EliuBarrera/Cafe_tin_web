@@ -20,6 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description="Pedido pagado de un estudiante de demo.")
     parser.add_argument("base_url", help="URL de la API")
     parser.add_argument("--estudiante", default="estudiante.demo1@ucvvirtual.edu.pe")
+    parser.add_argument("--cafeteria", type=int, help="id del cafetín; por defecto el primero activo")
     parser.add_argument("--producto", help="nombre exacto; por defecto el primero disponible")
     parser.add_argument("--cantidad", type=int, default=1)
     parser.add_argument("--hora", default="12:30", help="hora de recojo, HH:mm")
@@ -27,11 +28,17 @@ def main():
     args = parser.parse_args()
 
     api = Api(args.base_url)
-    token, rol = iniciar_sesion(api, args.estudiante, getpass.getpass(f"Contraseña de {args.estudiante}: "))
+    token, rol, _ = iniciar_sesion(api, args.estudiante, getpass.getpass(f"Contraseña de {args.estudiante}: "))
     if rol != "ESTUDIANTE":
         sys.exit(f"{args.estudiante} no es estudiante (rol {rol}).")
 
-    _, catalogo = api.exigir({200}, "GET", "/api/catalogo", token=token)
+    id_cafeteria = args.cafeteria
+    if id_cafeteria is None:  # el estudiante elige el cafetín (V11): por defecto, el primero
+        _, cafeterias = api.exigir({200}, "GET", "/api/cafeterias", token=token)
+        if not cafeterias:
+            sys.exit("No hay cafeterías activas.")
+        id_cafeteria = cafeterias[0]["id"]
+    _, catalogo = api.exigir({200}, "GET", f"/api/catalogo?cafeteria={id_cafeteria}", token=token)
     disponibles = [p for p in catalogo if p["estadoStock"] != "AGOTADO"]
     if args.producto:
         disponibles = [p for p in disponibles if p["nombre"] == args.producto]
@@ -40,6 +47,7 @@ def main():
     producto = disponibles[0]
 
     _, pedido = api.exigir({201}, "POST", "/api/pedidos", {
+        "idCafeteria": id_cafeteria,
         "horaRecojo": args.hora,
         "items": [{"idProducto": producto["idProducto"], "cantidad": args.cantidad}],
     }, token)

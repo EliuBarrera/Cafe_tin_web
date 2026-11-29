@@ -105,8 +105,10 @@ def pedir_contrasena(texto):
 
 
 def iniciar_sesion(api, correo, clave):
+    """Token, rol y cafetería del usuario (el dueño y el trabajador tienen una; el estudiante, no)."""
     _, datos = api.exigir({200}, "POST", "/api/auth/login", {"correo": correo, "contrasena": clave})
-    return datos["token"], datos["usuario"]["rol"]
+    cafeteria = datos["usuario"].get("cafeteria") or {}
+    return datos["token"], datos["usuario"]["rol"], cafeteria.get("id")
 
 
 def cargar_catalogo(api, token):
@@ -172,9 +174,9 @@ def cargar_estudiantes(api, clave):
     return tokens
 
 
-def generar_ventas(api, tokens, cantidad):
-    """Pedidos pagados para que los reportes (RF-20 a RF-22) tengan datos en la demo."""
-    _, catalogo = api.exigir({200}, "GET", "/api/catalogo", token=tokens[0])
+def generar_ventas(api, tokens, cantidad, id_cafeteria):
+    """Pedidos pagados en la cafetería del dueño, para que sus reportes (RF-20 a RF-22) tengan datos."""
+    _, catalogo = api.exigir({200}, "GET", f"/api/catalogo?cafeteria={id_cafeteria}", token=tokens[0])
     # Las galletas se reservan para mostrar la alerta en vivo (ver PRODUCTOS).
     disponibles = [p for p in catalogo if p["estadoStock"] != "AGOTADO" and p["nombre"] != PRODUCTO_ALERTA]
     pagados = 0
@@ -182,6 +184,7 @@ def generar_ventas(api, tokens, cantidad):
         producto = random.choice(disponibles)
         token = tokens[n % len(tokens)]
         estado, pedido = api.llamar("POST", "/api/pedidos", {
+            "idCafeteria": id_cafeteria,
             "horaRecojo": random.choice(["11:30", "12:15", "12:50", "13:20"]),
             "items": [{"idProducto": producto["idProducto"], "cantidad": random.randint(1, 2)}],
         }, token)
@@ -212,9 +215,9 @@ def main():
     clave_demo = pedir_contrasena("Contraseña para las cuentas de demo (trabajadores y estudiantes): ")
 
     print("Conectando (si la API dormía en Render, puede tardar unos minutos)…")
-    token, rol = iniciar_sesion(api, args.dueno, clave_dueno)
-    if rol != "DUENO":
-        sys.exit(f"{args.dueno} no es dueño (rol {rol}).")
+    token, rol, id_cafeteria = iniciar_sesion(api, args.dueno, clave_dueno)
+    if rol != "DUENO" or id_cafeteria is None:
+        sys.exit(f"{args.dueno} no es dueño de una cafetería (rol {rol}).")
 
     print("Catálogo:")
     cargar_catalogo(api, token)
@@ -224,7 +227,7 @@ def main():
     tokens = cargar_estudiantes(api, clave_demo)
     if args.ventas:
         print("Ventas:")
-        generar_ventas(api, tokens, args.ventas)
+        generar_ventas(api, tokens, args.ventas, id_cafeteria)
 
     print("\nListo. Cuentas de demo (todas con la contraseña que elegiste):")
     for _, _, correo, _, _ in TRABAJADORES:
